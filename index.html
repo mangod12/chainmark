@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chainmark - a verifiable handoff for files</title>
+<style>
+  :root {
+    --bg: #0e1116; --panel: #151a22; --line: #232a36; --ink: #e8ebf1;
+    --dim: #98a2b3; --accent: #6ea8fe; --good: #5fbf7f; --warn: #e8b45a; --bad: #e07a7a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 26px 32px 18px; border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+  header p { margin: 6px 0 0; color: var(--dim); max-width: 70ch; }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; padding: 22px 32px 60px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
+  h2 { margin: 0 0 4px; font-size: 15px; }
+  .sub { color: var(--dim); font-size: 13px; margin: 0 0 14px; }
+  .drop { border: 1.5px dashed #2f3948; border-radius: 9px; padding: 26px; text-align: center;
+    color: var(--dim); cursor: pointer; transition: border-color .15s, background .15s; }
+  .drop.hot { border-color: var(--accent); background: #101722; }
+  .drop strong { color: var(--ink); }
+  button { background: #23304a; color: #dce6ff; border: 1px solid #2f3d5c; border-radius: 7px;
+    padding: 7px 13px; font: inherit; font-size: 13px; cursor: pointer; }
+  button:hover { background: #2a3a58; }
+  button.ghost { background: transparent; color: var(--dim); }
+  button:disabled { opacity: .45; cursor: default; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--dim); font-weight: 500; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; }
+  td.path { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+  .pill { font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 9px; border: 1px solid; }
+  .intact { color: var(--good); border-color: #2c5a3d; }
+  .missing, .changed, .unlisted, .chain-broken { color: var(--bad); border-color: #5a2c2c; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  code, .mono { font-family: var(--mono); }
+  .head { margin-top: 14px; font-size: 12.5px; color: var(--dim); }
+  .head b { color: var(--ink); font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
+  textarea { width: 100%; min-height: 96px; background: #0f141c; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px; font-family: var(--mono);
+    font-size: 12px; resize: vertical; }
+  .verdict { margin-top: 14px; padding: 11px 13px; border-radius: 8px; font-size: 13.5px;
+    border: 1px solid var(--line); }
+  .verdict.ok { border-color: #2c5a3d; background: #10201a; color: #b9e6c8; }
+  .verdict.bad { border-color: #5a2c2c; background: #201212; color: #f0c0c0; }
+  footer { color: var(--dim); font-size: 12.5px; padding: 0 32px 40px; max-width: 90ch; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chainmark</h1>
+  <p>A verifiable handoff for files. Drop what you are sending, get a manifest that commits to
+     every file and to the order you sent them in. The person receiving it drops the same files
+     plus the manifest, and finds out in one second whether anything changed on the way.</p>
+</header>
+
+<main>
+  <section>
+    <h2>1. Build a manifest</h2>
+    <p class="sub">Files are hashed in this browser. Nothing is uploaded, and nothing leaves this tab.</p>
+    <div class="drop" id="buildDrop">
+      <strong>Drop files here</strong> or click to choose.<br>
+      Folders work too, where the browser supports it.
+      <input type="file" id="buildInput" multiple hidden>
+      <input type="file" id="buildDir" webkitdirectory directory multiple hidden>
+    </div>
+    <div class="row">
+      <button id="pickFiles">Choose files</button>
+      <button id="pickDir" class="ghost">Choose a folder</button>
+      <button id="download" disabled>Download manifest</button>
+      <button id="copyHead" class="ghost" disabled>Copy head hash</button>
+    </div>
+    <table id="buildTable" hidden>
+      <thead><tr><th>File</th><th>Size</th><th>SHA-256</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <div class="head" id="headLine" hidden>head <b id="headValue"></b></div>
+  </section>
+
+  <section>
+    <h2>2. Verify a manifest</h2>
+    <p class="sub">Drop the manifest JSON, then the files you received.</p>
+    <textarea id="manifestText" placeholder="Paste a manifest here, or drop the .json file into the box below."></textarea>
+    <div class="drop" id="verifyDrop" style="margin-top:12px">
+      <strong>Drop the manifest and the files</strong> together.
+      <input type="file" id="verifyInput" multiple hidden>
+    </div>
+    <div class="row">
+      <button id="verifyBtn">Verify</button>
+      <button id="clearVerify" class="ghost">Clear</button>
+    </div>
+    <div class="verdict" id="verdict" hidden></div>
+    <table id="verifyTable" hidden>
+      <thead><tr><th>File</th><th>Status</th><th>Detail</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+
+<footer>
+  Every file gets its own SHA-256, and every entry also commits to the entry before it, so the
+  order is part of what you signed. Change a byte, drop a file, add one, or reorder the list and
+  the head hash no longer matches. The manifest is plain JSON you can diff, mail or commit.
+  <a href="https://github.com/mangod12/chainmark">Source</a>.
+</footer>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
