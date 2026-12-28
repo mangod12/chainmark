@@ -108,7 +108,7 @@ async function verify() {
   })));
   const result = await verifyManifest(manifest, entries);
   showVerdict(result.ok, result.ok
-    ? `Intact. ${result.files.length} files match the manifest and the chain recomputes to the head hash.`
+    ? `Intact. ${result.files.length} file${result.files.length === 1 ? "" : "s"} match the manifest and the chain recomputes to the head hash.`
     : `${result.reason}.`);
   const tbody = $("verifyTable").querySelector("tbody");
   tbody.innerHTML = "";
